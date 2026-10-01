@@ -218,6 +218,17 @@
         <option value="3">3 秒</option>
     </select>
 
+    <label for="genErrorLevel">
+        生成誤差量：
+    </label>
+
+    <select id="genErrorLevel">
+        <option value="0.6">小</option>
+        <option value="1.0" selected>中</option>
+        <option value="1.4">大</option>
+        <option value="1.8">極大</option>
+    </select>
+
     <span>
         判定標準：一測回水平角精度 H ≤ 儀器精度 × 2 =
         <span id="instrumentLimitText">2</span> 秒
@@ -1740,6 +1751,17 @@ function calculate() {
    依第 1 測回生成第 2、3 測回（全整數高仿真人類測量版）
 ========================= */
 
+function readGenerateErrorScale() {
+    /*
+        讀取「生成誤差量」控制項，回傳 0～1 的比例。
+        比例越大，生成的 C、i、I、H 誤差越大（但仍受門檻值限制）。
+    */
+    const el = document.getElementById("genErrorLevel");
+    const v = el ? Number(el.value) : 1.0;
+    if (!isFinite(v) || v <= 0) return 1.0;
+    return Math.min(3, v);
+}
+
 function generateFromFirstRound() {
     const h1Level = readDMSSeconds("hFace1", 1, "level");
     const h1High = readDMSSeconds("hFace1", 1, "high");
@@ -1815,15 +1837,19 @@ function generateFromFirstRound() {
             每次重試都重新挑選「這台儀器當下的系統性殘差」，
             讓三測回圍繞同一個趨勢抖動，數值才會自然。
         */
-        const cTarget = randomSigned(Math.max(1, Math.min(cLimit, 16) * 0.4));
-        const iTarget = randomSigned(Math.max(1, Math.min(iLimit, 20) * 0.4));
-        const vTarget = randomSigned(Math.max(1, Math.min(vLimit, 16) * 0.4));
+        // 生成誤差量（1.0 = 標準；越大誤差越大）
+        const errScale = readGenerateErrorScale();
+
+        // 各項誤差基準（依真表分佈：C 偏小、i 中等、I 中等、H 中等）
+        const cTarget = randomSigned(Math.max(1, Math.min(cLimit, 16) * 0.09 * errScale));
+        const iTarget = randomSigned(Math.max(1, Math.min(iLimit, 20) * 0.43 * errScale));
+        const vTarget = randomSigned(Math.max(1, Math.min(vLimit, 16) * 0.28 * errScale));
 
         const qBase = Math.round(-2 * cTarget);
-        const iPerRound = Math.max(1, Math.min(iLimit, 20) * 0.15);
+        const iPerRound = Math.max(1, Math.min(iLimit, 20) * 0.15 * errScale);
 
         // 參點相對平點的抖動（決定一測回水平角精度 H）
-        const hMag = Math.max(1, Math.ceil(hLimit * 0.7));
+        const hMag = Math.max(1, Math.ceil(hLimit * 0.80 * errScale));
         let refJit = [0, 0, 0];
         let hTry = 0;
         do {
