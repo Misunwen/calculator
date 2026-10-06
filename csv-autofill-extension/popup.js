@@ -1,6 +1,6 @@
 let selectedFile = null;
 
-const autoFields = [
+const angleFields = [
     'H_P_degree',
     'H_P_minute',
     'H_P_second',
@@ -13,6 +13,21 @@ const autoFields = [
     'Z_R_degree',
     'Z_R_minute',
     'Z_R_second'
+];
+
+const distanceValueFields = ['觀測值1', '觀測值2', '觀測值3'];
+
+const distanceLabelColumns = ['觀測值', '測段'];
+
+const topFieldMappings = [
+    { id: 'NAME', csv: ['廠牌', '品牌'] },
+    { id: 'EXTRA_1', csv: ['型號', '機型'] },
+    { id: 'EXTRA_2', csv: ['序號', '儀器號碼'] },
+    { id: 'EXTRA_6', csv: ['儀器精度(mm)', '儀器精度mm', '精度(mm)', '精度mm', 'mm', 'EXTRA_6'] },
+    { id: 'EXTRA_7', csv: ['儀器精度(ppm)', '儀器精度ppm', '精度(ppm)', '精度ppm', 'ppm', 'EXTRA_7'] },
+    { id: 'EXTRA_12', csv: ['溫度'] },
+    { id: 'EXTRA_13', csv: ['大氣壓力', '氣壓'] },
+    { id: 'EXTRA_11', csv: ['校正人員'] }
 ];
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -40,8 +55,7 @@ async function loadAndFill() {
         setStatus('正在讀取 CSV...');
 
         const encoding = document.getElementById('encodingSelect').value;
-        const csvText = await readFileText(selectedFile, encoding);
-        const rows = parseCSV(csvText);
+        const csvText = await readFileText(selectedFile, encoding);        const rows = parseCSV(csvText);
 
         if (!rows || rows.length < 2) {
             throw new Error('CSV 沒有資料');
@@ -49,7 +63,14 @@ async function loadAndFill() {
 
         const objects = csvToObjects(rows);
 
-        validateCsvHeaders(objects);
+        const sections = detectSections(objects[0]);
+
+        if (!sections.angle && !sections.distance) {
+            throw new Error(
+                'CSV 缺少角度欄位（回數/照準點/H_P_degree…）\n' +
+                '或距離欄位（觀測值/觀測值1、觀測值2、觀測值3）'
+            );
+        }
 
         const tab = await getActiveTab();
 
@@ -59,9 +80,9 @@ async function loadAndFill() {
             type: 'AUTO_FILL_TABLE',
             payload: {
                 objects: objects,
-                fields: autoFields,
-                roundColumn: findColumnName(objects[0], ['回數', '測回數', 'round', 'Round']),
-                pointColumn: findColumnName(objects[0], ['照準點', '點位', 'point', 'Point']),
+                angle: sections.angle,
+                distance: sections.distance,
+                top: sections.top,
                 overwrite: true
             }
         }, function (response) {
@@ -83,23 +104,17 @@ async function loadAndFill() {
                 return;
             }
 
-            alert(
+            const summary =
                 `填入完成\n\n` +
                 `CSV 筆數：${objects.length}\n` +
                 `成功填入：${response.filled}\n` +
                 `略過欄位：${response.skipped}\n` +
                 `找不到欄位：${response.notFound}\n` +
-                `資料列錯誤：${response.rowError}`
-            );
+                `資料列錯誤：${response.rowError}`;
 
-            setStatus(
-                `填入完成\n` +
-                `CSV 筆數：${objects.length}\n` +
-                `成功填入：${response.filled}\n` +
-                `略過欄位：${response.skipped}\n` +
-                `找不到欄位：${response.notFound}\n` +
-                `資料列錯誤：${response.rowError}`
-            );
+            alert(summary);
+
+            setStatus(summary);
         });
     } catch (err) {
         console.error(err);
@@ -125,52 +140,71 @@ async function checkFields() {
                 return;
             }
 
-            if (response.ok) {
-                alert('檢查完成：有找到表格欄位。');
-            } else {
-                alert(
-                    '有些欄位找不到：\n\n' +
-                    response.missing.join('\n')
-                );
-            }
+            const angleText = response.angle.ok
+                ? '有'
+                : `缺少 ${response.angle.missing.length} 個`;
+
+            const distanceText = response.distance.ok
+                ? '有'
+                : `缺少 ${response.distance.missing.length} 個`;
+
+            alert(
+                '檢查完成\n\n' +
+                `角度欄位：${angleText}\n` +
+                `距離欄位：${distanceText}`
+            );
         });
     } catch (err) {
         alert('檢查失敗：' + err.message);
     }
 }
 
-function validateCsvHeaders(objects) {
-    if (!objects || objects.length === 0) {
+function detectSections(firstRow) {
+    if (!firstRow) {
         throw new Error('CSV 沒有有效資料');
     }
-
-    const firstRow = objects[0];
 
     const roundColumn = findColumnName(firstRow, ['回數', '測回數', 'round', 'Round']);
     const pointColumn = findColumnName(firstRow, ['照準點', '點位', 'point', 'Point']);
 
-    if (!roundColumn) {
-        throw new Error('CSV 缺少「回數」欄位');
+    let angle = null;
+
+    if (roundColumn && pointColumn && angleFields.every(field => field in firstRow)) {
+        angle = {
+            fields: angleFields,
+            roundColumn: roundColumn,
+            pointColumn: pointColumn
+        };
     }
 
-    if (!pointColumn) {
-        throw new Error('CSV 缺少「照準點」欄位');
+    const labelColumn = findColumnName(firstRow, distanceLabelColumns);
+
+    let distance = null;
+
+    if (labelColumn && distanceValueFields.every(field => field in firstRow)) {
+        distance = {
+            labelColumn: labelColumn,
+            valueFields: distanceValueFields
+        };
     }
 
-    const missing = [];
+    const mappings = [];
 
-    autoFields.forEach(field => {
-        if (!(field in firstRow)) {
-            missing.push(field);
+    topFieldMappings.forEach(mapping => {
+        const column = findColumnName(firstRow, mapping.csv);
+
+        if (column) {
+            mappings.push({ csv: column, id: mapping.id });
         }
     });
 
-    if (missing.length > 0) {
-        throw new Error(
-            'CSV 缺少以下欄位：\n' +
-            missing.join('\n')
-        );
-    }
+    const top = mappings.length > 0 ? { mappings: mappings } : null;
+
+    return {
+        angle: angle,
+        distance: distance,
+        top: top
+    };
 }
 
 function findColumnName(row, possibleNames) {
@@ -214,10 +248,8 @@ function readFileText(file, encoding) {
 
         reader.onload = function () {
             try {
-                const buffer = reader.result;
-                const decoder = new TextDecoder(encoding);
-                const text = decoder.decode(buffer);
-                resolve(text);
+                const bytes = new Uint8Array(reader.result);
+                resolve(decodeBytes(bytes, encoding));
             } catch (err) {
                 reject(err);
             }
@@ -229,6 +261,47 @@ function readFileText(file, encoding) {
 
         reader.readAsArrayBuffer(file);
     });
+}
+
+function decodeBytes(bytes, encoding) {
+    if (encoding && encoding !== 'auto') {
+        return new TextDecoder(encoding).decode(bytes);
+    }
+
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+        return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+    }
+
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+        return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+    }
+
+    if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        return new TextDecoder('utf-8').decode(bytes.subarray(3));
+    }
+
+    if (isDecodable(bytes, 'utf-8')) {
+        return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    if (isDecodable(bytes, 'big5')) {
+        return new TextDecoder('big5').decode(bytes);
+    }
+
+    if (isDecodable(bytes, 'gbk')) {
+        return new TextDecoder('gbk').decode(bytes);
+    }
+
+    return new TextDecoder('utf-8').decode(bytes);
+}
+
+function isDecodable(bytes, encoding) {
+    try {
+        new TextDecoder(encoding, { fatal: true }).decode(bytes);
+        return true;
+    } catch (err) {
+        return false;
+    }
 }
 
 function csvToObjects(rows) {
