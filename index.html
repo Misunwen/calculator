@@ -346,7 +346,7 @@
     <strong>計算模式說明：</strong><br>
     1. 角度輸入格式為「度、分、秒」，程式會自動換算成秒數計算。<br>
     2. 照準軸誤差 C 採用平點盤左盤右半差：Ck = (H正平 − H倒平 + 180°) / 2，再取三測回平均值。<br>
-    3. 橫軸誤差 i 採用盤左盤右差 d = H正 − H倒 + 180°，並以 i = (d高 − d平) / (2 × tanα高) 計算；α高採正倒鏡平均天頂距（Zmean = (Z正 + (360° − Z倒)) / 2）。<br>
+    3. 橫軸誤差 i 採用盤左盤右半差 c：u = 90° − Z高點正鏡，i = (c高 − c平 / cos u) / tan u（每測回計算後取平均）。<br>
     4. 垂直指標誤差 I 採用平點與參點：I =（正鏡天頂距 + 倒鏡天頂距 − 360°）/2。<br>
     5. 一測回水平角精度 H 採用「平點 → 參點」正倒鏡平均水平角三個測回值的樣本標準差。<br>
     6. H 判定門檻值為儀器精度的 2 倍。<br>
@@ -1200,7 +1200,7 @@ function getVerticalIndexValuesForB() {
         Ik = (Z正鏡 + Z倒鏡 - 360°) / 2
 
         使用：
-        3 測回 × 高點、平點、參點，共 9 筆。
+        3 測回 × 平點、參點，共 6 筆。
     */
 
 
@@ -1229,18 +1229,18 @@ function getVerticalIndexValuesForB() {
 
 function getIaxisCandidatesForB() {
     /*
-        橫軸誤差 i：
+        橫軸誤差 i（依舊版 TransitCalibrationPC 反組譯）：
 
-        i_k = (C_high,k - C_level,k) / tan(alpha_high,k)
+        u    = 90° - Z高點,正鏡
+        i_k  = ( c_high - c_level / cos(u) ) / tan(u)
 
-        C_high,k：
-        高點該測回的照準軸候選值。
+        c_high：
+        高點該測回的盤左盤右半差。
 
-        C_level,k：
-        平點該測回的照準軸候選值。
+        c_level：
+        平點該測回的盤左盤右半差。
 
-        alpha_high,k：
-        高點垂直角，alpha = 90° - Z。
+        注意：只用「高點正鏡」天頂距，不取正倒鏡平均。
     */
 
     const values = [];
@@ -1252,14 +1252,14 @@ function getIaxisCandidatesForB() {
         const hLevelFace1 = getAngleSeconds("hFace1", r, "level");
         const hLevelFace2 = getAngleSeconds("hFace2", r, "level");
 
-        const zHighMean = getMeanZenith(r, "high");
+        const zHighFace1 = getAngleSeconds("zFace1", r, "high");
 
         if (
             hHighFace1 === null ||
             hHighFace2 === null ||
             hLevelFace1 === null ||
             hLevelFace2 === null ||
-            zHighMean === null
+            zHighFace1 === null
         ) {
             continue;
         }
@@ -1277,26 +1277,27 @@ function getIaxisCandidatesForB() {
         const cLevel = dLevel / 2;
 
         /*
-            天頂距 Z 轉垂直角 alpha：
+            u = 90° - Z高點,正鏡
 
-            採用正倒鏡平均天頂距：
-            Zmean = (Z正 + (360° - Z倒)) / 2
-
-            alpha = 90° - Zmean
-
-            例如：
-            Z = 70°42′37″
-            alpha = +19°17′23″
+            舊程式只用高點「正鏡」天頂距 ZFace1，
+            不採用正倒鏡平均。
         */
-        const alpha = SEC_90 - zHighMean;
+        const u = SEC_90 - zHighFace1;
+        const uRad = u * Math.PI / SEC_180;
+        const cosU = Math.cos(uRad);
+        const tanU = Math.tan(uRad);
 
-        const tanAlpha = Math.tan(alpha * Math.PI / SEC_180);
-
-        if (!Number.isFinite(tanAlpha) || Math.abs(tanAlpha) < 1e-12) {
+        if (
+            !Number.isFinite(cosU) ||
+            !Number.isFinite(tanU) ||
+            Math.abs(cosU) < 1e-12 ||
+            Math.abs(tanU) < 1e-12
+        ) {
             continue;
         }
 
-        const iValue = (cHigh - cLevel) / tanAlpha;
+        // 舊程式：i_k = ( c_high - c_level / cos(u) ) / tan(u)
+        const iValue = (cHigh - cLevel / cosU) / tanU;
 
         if (Number.isFinite(iValue)) {
             values.push(iValue);
@@ -1626,9 +1627,9 @@ function calculate() {
         1. 照準軸誤差 C
         =========================
 
-        Ck = (H_L_high - H_L_ref) - (H_R_high - H_R_ref)
-        C  = average(Ck)
-        C± = standard error(Ck)
+        Ck = (H正平 − H倒平 + 180°) / 2   （取 ±180° 內）
+        C  = 三測回 Ck 的平均
+        C± = Ck 的樣本標準誤
     */
 
     const cValues = getAllCollimationValuesForB();
@@ -1639,11 +1640,13 @@ function calculate() {
 
     /*
         =========================
-        2. 橫軸誤差 i
+        2. 橫軸誤差 i（舊版程式公式）
         =========================
 
-        d = H_L - H_R + 180°
-        i = (d_high - d_ref) / [2 × (tanα_high - tanα_ref)]
+        u   = 90° − Z高點正鏡
+        ik  = (c_high − c_level / cos u) / tan u
+        i   = 三測回 ik 的平均
+        i±  = ik 的樣本標準誤
     */
 
     const iCandidates = getIaxisCandidatesForB();
@@ -1657,8 +1660,8 @@ function calculate() {
         每一點的垂直指標誤差：
         Ik = (Z_L + Z_R - 360°) / 2
         使用：
-        3 測回 × 高點、平點、參點
-        共 9 筆正倒鏡天頂距資料。
+        3 測回 × 平點、參點
+        共 6 筆正倒鏡天頂距資料。
         I  = average(Ik)
         I± = standard error(Ik)
     */
@@ -1676,10 +1679,10 @@ function calculate() {
      console.log("I 原始平均值 =", Vindex);
      console.log("I 顯示值 =", Vindex.toFixed(1));
      
-     if (vIndexCandidates.length !== 9) {
+     if (vIndexCandidates.length !== 6) {
          warnings.push(
              `垂直指標誤差 I 目前只有 ${vIndexCandidates.length} 筆有效資料，` +
-             `完整計算應有 9 筆（3 測回 × 3 點）。`
+             `完整計算應有 6 筆（3 測回 × 2 點：平點 + 參點）。`
          );
      }
 
@@ -1918,10 +1921,18 @@ function generateFromFirstRound() {
             writeDMS("hFace2", r, "ref", hFace2Ref);
 
             // 高點倒鏡：依 i 目標反算（決定橫軸誤差 i）
-            const alphaHigh = SEC_90 - getMeanZenith(r, "high");
-            const tanAlpha = Math.tan(alphaHigh * Math.PI / SEC_180);
+            // 舊程式 i = (cHigh - cLevel/cos u)/tan u，u = 90° - Z高點正鏡
+            const zHighFace1 = getAngleSeconds("zFace1", r, "high");
+            const uHigh = SEC_90 - zHighFace1;
+            const uRad = uHigh * Math.PI / SEC_180;
+            const cosU = Math.cos(uRad);
+            const tanU = Math.tan(uRad);
             const iRound = iTarget + randomSigned(iPerRound);
-            const delta = Math.round(2 * iRound * tanAlpha) + randomIntegerSigned(obsJitter);
+            // 反解：cHigh = (delta - qNoise)/2、cLevel = -qNoise/2
+            //   => delta = 2*iRound*tanU + qNoise*(1 - 1/cosU)
+            const delta = Math.round(
+                2 * iRound * tanU + qNoise * (1 - 1 / cosU)
+            ) + randomIntegerSigned(obsJitter);
             const qHigh = qNoise - delta;
             const hFace2High = normalize360Seconds(hFace1High + SEC_180 + qHigh);
             writeDMS("hFace2", r, "high", hFace2High);
