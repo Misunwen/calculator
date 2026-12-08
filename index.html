@@ -171,10 +171,69 @@
         line-height: 1.7;
         margin-top: 8px;
     }
+
+    /* 分頁 */
+    .tab-bar {
+        display: flex;
+        gap: 6px;
+        margin: 0 0 18px;
+        border-bottom: 2px solid #bbb;
+    }
+
+    .tab-btn {
+        padding: 9px 22px;
+        border: 1px solid #bbb;
+        border-bottom: none;
+        background: #eee;
+        cursor: pointer;
+        font-size: 15px;
+        border-radius: 6px 6px 0 0;
+    }
+
+    .tab-btn.active {
+        background: #fff;
+        font-weight: bold;
+        margin-bottom: -2px;
+        border-bottom: 2px solid #fff;
+    }
+
+    .tab-panel {
+        display: block;
+    }
+
+    /* 測距 */
+    #distTable input[type="number"] {
+        width: 84px;
+        box-sizing: border-box;
+    }
+
+    #distTable td {
+        text-align: center;
+    }
+
+    .dist-cat-lt { color: #0a7a3a; }
+    .dist-cat-mid { color: #b36b00; }
+    .dist-cat-gt { color: #c00000; font-weight: bold; }
+    .dist-pass { color: #0a7a3a; font-weight: bold; }
+    .dist-fail { color: #c00000; font-weight: bold; }
+
+    /* 匯入基線標準值：避免 flex 壓縮造成檔案輸入框與按鈕重疊 */
+    #distStdFile {
+        flex: 0 0 auto;
+        width: 250px;
+        max-width: 100%;
+    }
 </style>
 </head>
 
 <body>
+
+<div class="tab-bar">
+    <button type="button" class="tab-btn active" data-tab="angle" onclick="switchTab('angle')">測角</button>
+    <button type="button" class="tab-btn" data-tab="distance" onclick="switchTab('distance')">測距</button>
+</div>
+
+<div id="panel-angle" class="tab-panel">
 
 <h2>分析軸系誤差、垂直指標誤差及測角精度</h2>
 
@@ -352,6 +411,93 @@
     6. H 判定門檻值為儀器精度的 2 倍。<br>
     7. 計算數據格式中，「平均值 +/- 誤差值」之 +/- 採樣本標準誤顯示。
 </div>
+
+</div><!-- /panel-angle -->
+
+<div id="panel-distance" class="tab-panel" style="display:none">
+
+<h2>分析電子測距經緯儀測距精度</h2>
+
+<div class="control-panel">
+    <label for="distAddMm">儀器精度：</label>
+    <input id="distAddMm" type="number" value="1" step="0.1" style="width:70px"> mm ±
+    <input id="distPpm" type="number" value="1.5" step="0.1" style="width:70px"> ppm
+
+    <label for="distTemp">溫度：</label>
+    <input id="distTemp" type="number" value="25.2" step="0.1" style="width:80px"> ℃
+
+    <label for="distPressure">大氣壓力：</label>
+    <input id="distPressure" type="number" value="1017.5" step="0.1" style="width:90px"> hPa
+
+    <label for="distErrorLevel">生成誤差量：</label>
+    <select id="distErrorLevel">
+        <option value="0.6">小</option>
+        <option value="1.0" selected>中</option>
+        <option value="1.4">大</option>
+        <option value="1.8">極大</option>
+    </select>
+</div>
+
+<div class="control-panel">
+    <label for="distStdFile">基線標準值：</label>
+    <input type="file" id="distStdFile" accept=".csv,.txt,text/csv">
+    <button type="button" onclick="distImportStandard()">匯入基線標準值</button>
+    <span class="csv-note">每行一個標準距離（m），依序填入 Ds。</span>
+</div>
+
+<table id="distTable">
+    <thead>
+        <tr>
+            <th>I站<br>(m)</th>
+            <th>P站<br>(m)</th>
+            <th>Ds(m)<br>基線標準距離</th>
+            <th>Dm1(m)<br>測距測量1</th>
+            <th>Dm2(m)<br>測距測量2</th>
+            <th>Dm3(m)<br>測距測量3</th>
+            <th>Dm平均<br>(m)</th>
+            <th>△D(mm)<br>=Dm−Ds</th>
+            <th>Dc(m)<br>校正值</th>
+            <th>Vd(mm)<br>=Dc−Ds</th>
+            <th>規格<br>(mm)</th>
+            <th>分級</th>
+        </tr>
+    </thead>
+    <tbody id="distBody"></tbody>
+</table>
+
+<div class="button-area">
+    <button type="button" onclick="distGenerate()">生成</button>
+    <button type="button" onclick="distCalculate()">計算</button>
+    <button type="button" onclick="distClear()">清除</button>
+    <button type="button" onclick="distExportCSV()">輸出 CSV</button>
+</div>
+
+<div id="distWarningBox" class="warning-box"></div>
+
+<table class="result-table">
+    <thead>
+        <tr><th colspan="4">測距結果：</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>加常數</td><td id="distAddConst">--</td><td>mm</td><td></td></tr>
+        <tr><td>乘常數</td><td id="distScaleConst">--</td><td>ppm</td><td></td></tr>
+        <tr><td>剩餘差 &lt;1σ</td><td id="distCntLt">--</td><td>段</td><td></td></tr>
+        <tr><td>剩餘差 1–3σ</td><td id="distCntMid">--</td><td>段</td><td></td></tr>
+        <tr><td>剩餘差 &gt;3σ</td><td id="distCntGt">--</td><td>段</td><td></td></tr>
+        <tr><td>總評</td><td id="distJudge" colspan="3">--</td></tr>
+    </tbody>
+</table>
+
+<div class="note">
+    <strong>計算模式說明：</strong><br>
+    1. 計算公式依舊版 TransitCalibrationPC：Dm = (Dm1 + Dm2 + Dm3) / 3、△D = Dm − Ds。<br>
+    2. 以 y = −△D、x = Ds 做最小二乘，求加常數 a（m）與乘常數 b。<br>
+    3. 校正值 Dc = (1 + b) × Dm + a；剩餘差 Vd = Dc − Ds。<br>
+    4. 規格 = 精度(mm) + 精度(ppm) × Ds；溫度與大氣壓力僅記錄，不參與計算。<br>
+    5. 合格：所有 |Vd| &lt; 3×規格，且 |Vd| ≥ 規格 的段數不超過 32%。
+</div>
+
+</div><!-- /panel-distance -->
 
 <script>
 /* =========================
@@ -2335,6 +2481,397 @@ function fillExample() {
 // fillExample();
 // 初始化儀器精度與 H 門檻值
 syncInstrumentAccuracy();
+
+/* =========================
+   測距分頁
+========================= */
+
+const DIST_DEFAULT_SEGMENTS = [
+    { I: 0, P: 5,  Ds: "" },
+    { I: 0, P: 23, Ds: "" },
+    { I: 0, P: 31, Ds: "" },
+    { I: 0, P: 59, Ds: "" },
+    { I: 0, P: 77, Ds: "" },
+    { I: 0, P: 95, Ds: "" },
+    { I: 5, P: 23, Ds: "" },
+    { I: 5, P: 31, Ds: "" },
+    { I: 5, P: 59, Ds: "" },
+    { I: 5, P: 77, Ds: "" },
+    { I: 5, P: 95, Ds: "" }
+];
+
+// 95% 雙尾 t 值，key = 自由度 (n-2)
+const DIST_T_TABLE = {
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571,
+    6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+    11: 2.201, 12: 2.179, 13: 2.160
+};
+
+function switchTab(name) {
+    const angle = document.getElementById("panel-angle");
+    const distance = document.getElementById("panel-distance");
+    if (angle) angle.style.display = (name === "angle") ? "block" : "none";
+    if (distance) distance.style.display = (name === "distance") ? "block" : "none";
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-tab") === name);
+    });
+}
+
+function distCellNum(el) {
+    if (!el) return NaN;
+    const v = String(el.value).trim();
+    return v === "" ? NaN : Number(v);
+}
+
+function distRound4(x) {
+    return Math.round(x * 10000) / 10000;
+}
+
+function distAppendRow(seg) {
+    const tbody = document.getElementById("distBody");
+    if (!tbody) return;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+        '<td><input type="number" class="dist-I" step="1" value="' + (seg.I ?? "") + '"></td>' +
+        '<td><input type="number" class="dist-P" step="1" value="' + (seg.P ?? "") + '"></td>' +
+        '<td><input type="number" class="dist-Ds" step="0.0001" value="' + (seg.Ds ?? "") + '"></td>' +
+        '<td><input type="number" class="dist-Dm" step="0.0001" value=""></td>' +
+        '<td><input type="number" class="dist-Dm" step="0.0001" value=""></td>' +
+        '<td><input type="number" class="dist-Dm" step="0.0001" value=""></td>' +
+        '<td class="dist-mean">--</td>' +
+        '<td class="dist-dd">--</td>' +
+        '<td class="dist-dc">--</td>' +
+        '<td class="dist-vd">--</td>' +
+        '<td class="dist-spec">--</td>' +
+        '<td class="dist-cat">--</td>';
+    tbody.appendChild(tr);
+}
+
+function distBuildRows(segments) {
+    const tbody = document.getElementById("distBody");
+    if (!tbody) return;
+    tbody.innerHTML = "";
+    (segments || []).forEach(seg => distAppendRow(seg));
+}
+
+function distApplyStandardValues(nums) {
+    if (!nums || !nums.length) return;
+
+    // 目前固定 11 段（最長 95 m），匯入只填入現有列，不新增測段
+    const trs = [...document.querySelectorAll("#distBody tr")];
+
+    nums.slice(0, trs.length).forEach((v, i) => {
+        trs[i].querySelector(".dist-Ds").value = v;
+        // 標準值換了，舊的 Dm 已不對應，先清掉
+        trs[i].querySelectorAll(".dist-Dm").forEach(el => { el.value = ""; });
+    });
+
+    distClearResults(distReadRows());
+}
+
+function distImportStandard() {
+    return new Promise(resolve => {
+        const input = document.getElementById("distStdFile");
+        const file = input && input.files && input.files[0];
+        if (!file) {
+            alert("請先選擇「距離標準.csv」。");
+            resolve(false);
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const text = String(ev.target.result || "").replace(/^\uFEFF/, "");
+            const nums = text
+                .split(/[\s,;]+/)
+                .map(t => t.trim())
+                .filter(t => t !== "")
+                .map(Number)
+                .filter(n => Number.isFinite(n));
+
+            if (!nums.length) {
+                alert("檔案中找不到有效的數值。");
+                resolve(false);
+                return;
+            }
+
+            distApplyStandardValues(nums);
+            resolve(true);
+        };
+        reader.onerror = () => {
+            alert("讀取檔案失敗。");
+            resolve(false);
+        };
+        reader.readAsText(file);
+    });
+}
+
+function distReadRows() {
+    const rows = [];
+    document.querySelectorAll("#distBody tr").forEach(tr => {
+        const dmEls = tr.querySelectorAll(".dist-Dm");
+        const dms = [];
+        dmEls.forEach(el => dms.push(distCellNum(el)));
+        rows.push({
+            tr,
+            I: distCellNum(tr.querySelector(".dist-I")),
+            P: distCellNum(tr.querySelector(".dist-P")),
+            Ds: distCellNum(tr.querySelector(".dist-Ds")),
+            dms
+        });
+    });
+    return rows;
+}
+
+function distClearResults(rows) {
+    rows.forEach(r => {
+        r.tr.querySelectorAll(".dist-mean,.dist-dd,.dist-dc,.dist-vd,.dist-spec,.dist-cat")
+            .forEach(el => { el.textContent = "--"; el.className = el.className.replace(/\s*dist-cat-\w+/g, ""); });
+    });
+    ["distAddConst", "distScaleConst", "distCntLt", "distCntMid", "distCntGt"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = "--";
+    });
+    const judge = document.getElementById("distJudge");
+    if (judge) { judge.textContent = "--"; judge.className = ""; }
+    window.distLast = null;
+}
+
+function distClear() {
+    document.querySelectorAll("#distBody .dist-Dm").forEach(el => { el.value = ""; });
+    distClearResults(distReadRows());
+}
+
+function distGenerate() {
+    const add = distCellNum(document.getElementById("distAddMm"));
+    const ppm = distCellNum(document.getElementById("distPpm"));
+    const scale = Number(document.getElementById("distErrorLevel").value) || 1;
+    const rows = distReadRows().filter(r => Number.isFinite(r.Ds));
+
+    if (rows.length < 3) {
+        distCalculate();
+        return;
+    }
+
+    // 像角度生成一樣，重試到整體合格
+    const maxAttempts = 300;
+    const n = rows.length;
+    const maxMid = Math.floor(0.32 * n); // 1–3σ 最多允許段數
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        // 依合格標準隨機決定：>3σ = 0 段，1–3σ 不超過 32%
+        const countMid = Math.floor(Math.random() * (maxMid + 1));
+        const order = [...Array(n).keys()];
+        for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+        const midSet = new Set(order.slice(0, countMid));
+
+        rows.forEach((r, i) => {
+            const specMm = add + ppm * r.Ds / 1000; // mm
+
+            // 先決定這一段的剩餘差大小（依分級）
+            let vMm;
+            if (midSet.has(i)) {
+                vMm = (1.2 + Math.random() * 1.5) * specMm; // 1.2σ ~ 2.7σ
+            } else {
+                vMm = Math.random() * 0.8 * specMm;          // 0 ~ 0.8σ
+            }
+            if (Math.random() < 0.5) vMm = -vMm;             // 隨機正負
+
+            // 三次讀數的人為擾動；三者平均仍等於 vMm
+            const halfJitter = Math.min(1.0, 0.5 * scale) / 2;
+            const j1 = (Math.random() * 2 - 1) * halfJitter;
+            const j2 = (Math.random() * 2 - 1) * halfJitter;
+            const j3 = -(j1 + j2);
+            const vals = [vMm + j1, vMm + j2, vMm + j3];
+
+            const dmEls = r.tr.querySelectorAll(".dist-Dm");
+            dmEls.forEach((el, k) => {
+                el.value = distRound4(r.Ds + vals[k] / 1000).toFixed(4);
+            });
+        });
+
+        distCalculate();
+
+        if (window.distLast && window.distLast.pass) {
+            break;
+        }
+    }
+}
+
+function distCalculate() {
+    const rows = distReadRows();
+    const warn = document.getElementById("distWarningBox");
+    if (warn) warn.textContent = "";
+
+    const add = distCellNum(document.getElementById("distAddMm"));
+    const ppm = distCellNum(document.getElementById("distPpm"));
+
+    const valid = rows.filter(r =>
+        Number.isFinite(r.Ds) &&
+        r.dms.length === 3 &&
+        r.dms.every(Number.isFinite)
+    );
+
+    distClearResults(rows);
+
+    if (valid.length < 3) {
+        const hasAnyDs = rows.some(r => Number.isFinite(r.Ds));
+        if (warn) {
+            warn.textContent = hasAnyDs
+                ? "有效測段不足（至少需要 3 段有 Ds 與 Dm1–Dm3）。"
+                : "請先手動輸入或匯入基線標準距離（Ds）。";
+        }
+        return;
+    }
+
+    const n = valid.length;
+    let Sx = 0, Sy = 0, Sxx = 0, Sxy = 0;
+    valid.forEach(r => {
+        r.Dm = (r.dms[0] + r.dms[1] + r.dms[2]) / 3;
+        const y = -(r.Dm - r.Ds);
+        Sx += r.Ds;
+        Sy += y;
+        Sxx += r.Ds * r.Ds;
+        Sxy += r.Ds * y;
+    });
+
+    const denom = n * Sxx - Sx * Sx;
+    if (Math.abs(denom) < 1e-12) {
+        if (warn) warn.textContent = "標準距離不足或重複，無法做線性回歸。";
+        return;
+    }
+
+    let b = (n * Sxy - Sx * Sy) / denom;
+    let a = (Sxx * Sy - Sx * Sxy) / denom;
+
+    // 殘差標準差
+    let sse = 0;
+    valid.forEach(r => {
+        const y = -(r.Dm - r.Ds);
+        const e = y - (a + b * r.Ds);
+        sse += e * e;
+    });
+    const sigma = Math.sqrt(sse / (n - 2));
+
+    const SE_b = Math.sqrt((n * sigma * sigma) / denom);
+    const SE_a = Math.sqrt((sigma * sigma * Sxx) / denom);
+
+    // 95% t 檢定：不顯著就把係數歸零（與 exe 一致）
+    const t = DIST_T_TABLE[n - 2] || 1.96;
+    const aUsed = (SE_a > 0 && Math.abs(a / SE_a) >= t) ? a : 0;
+    const bUsed = (SE_b > 0 && Math.abs(b / SE_b) >= t) ? b : 0;
+
+    let cntLt = 0, cntMid = 0, cntGt = 0;
+
+    valid.forEach(r => {
+        const Dm = r.Dm;
+        const dD = Dm - r.Ds;
+        const Dc = (1 + bUsed) * Dm + aUsed;
+        const Vd = Dc - r.Ds;
+        const specM = add / 1000 + ppm * r.Ds * 1e-6; // 公尺
+        const absVd = Math.abs(Vd);
+
+        let cat, cls;
+        if (absVd < specM) { cntLt++; cat = "<1σ"; cls = "dist-cat-lt"; }
+        else if (absVd < 3 * specM) { cntMid++; cat = "1–3σ"; cls = "dist-cat-mid"; }
+        else { cntGt++; cat = ">3σ"; cls = "dist-cat-gt"; }
+
+        r.tr.querySelector(".dist-mean").textContent = Dm.toFixed(4);
+        r.tr.querySelector(".dist-dd").textContent = (dD * 1000).toFixed(1);
+        r.tr.querySelector(".dist-dc").textContent = Dc.toFixed(4);
+        r.tr.querySelector(".dist-vd").textContent = (Vd * 1000).toFixed(1);
+        r.tr.querySelector(".dist-spec").textContent = (specM * 1000).toFixed(1);
+
+        const catEl = r.tr.querySelector(".dist-cat");
+        catEl.textContent = cat;
+        catEl.className = "dist-cat " + cls;
+    });
+
+    const pass = (cntGt === 0) && ((n - cntLt) / n <= 0.32);
+
+    document.getElementById("distAddConst").textContent = (aUsed * 1000).toFixed(1);
+    document.getElementById("distScaleConst").textContent = (bUsed * 1e6).toFixed(0);
+    document.getElementById("distCntLt").textContent = cntLt;
+    document.getElementById("distCntMid").textContent = cntMid;
+    document.getElementById("distCntGt").textContent = cntGt;
+
+    const judge = document.getElementById("distJudge");
+    judge.textContent = pass ? "合格" : "不合格";
+    judge.className = pass ? "dist-pass" : "dist-fail";
+
+    window.distLast = { a: aUsed, b: bUsed, sigma, n, cntLt, cntMid, cntGt, pass, add, ppm };
+}
+
+function distExportCSV() {
+    // 先重算，確保匯出值與畫面一致
+    distCalculate();
+
+    const rows = distReadRows();
+    const add = distCellNum(document.getElementById("distAddMm"));
+    const ppm = distCellNum(document.getElementById("distPpm"));
+    const temp = document.getElementById("distTemp").value;
+    const pressure = document.getElementById("distPressure").value;
+    const last = window.distLast;
+
+    const lines = [];
+    lines.push("測距精度," + add + "mm+/-" + ppm + "ppm");
+    lines.push("溫度," + temp + "℃,大氣壓力," + pressure + "hPa");
+    lines.push("I,P,Ds(m),Dm1,Dm2,Dm3,Dm平均,△D(mm),Dc(m),Vd(mm),規格(mm),分級");
+
+    rows.forEach(r => {
+        if (!Number.isFinite(r.Ds)) return;
+        const hasAll = r.dms.length === 3 && r.dms.every(Number.isFinite);
+        const Dm = hasAll ? (r.dms[0] + r.dms[1] + r.dms[2]) / 3 : NaN;
+        let dD = "", Dc = "", Vd = "", spec = "", cat = "";
+        if (hasAll && last) {
+            dD = ((Dm - r.Ds) * 1000).toFixed(1);
+            const dcV = (1 + last.b) * Dm + last.a;
+            Dc = dcV.toFixed(4);
+            const vdV = dcV - r.Ds;
+            Vd = (vdV * 1000).toFixed(1);
+            const specM = add / 1000 + ppm * r.Ds * 1e-6;
+            spec = (specM * 1000).toFixed(1);
+            const av = Math.abs(vdV);
+            cat = av < specM ? "<1σ" : (av < 3 * specM ? "1-3σ" : ">3σ");
+        }
+        lines.push([
+            Number.isFinite(r.I) ? r.I : "",
+            Number.isFinite(r.P) ? r.P : "",
+            r.Ds,
+            hasAll ? r.dms[0] : "",
+            hasAll ? r.dms[1] : "",
+            hasAll ? r.dms[2] : "",
+            hasAll ? Dm.toFixed(4) : "",
+            dD, Dc, Vd, spec, cat
+        ].join(","));
+    });
+
+    if (last) {
+        lines.push("加常數," + (last.a * 1000).toFixed(1) + ",mm");
+        lines.push("乘常數," + (last.b * 1e6).toFixed(0) + ",ppm");
+        lines.push("剩餘差<1σ," + last.cntLt);
+        lines.push("剩餘差1-3σ," + last.cntMid);
+        lines.push("剩餘差>3σ," + last.cntGt);
+        lines.push("總評," + (last.pass ? "合格" : "不合格"));
+    }
+
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const aEl = document.createElement("a");
+    aEl.href = url;
+    aEl.download = "dist_generated.csv";
+    document.body.appendChild(aEl);
+    aEl.click();
+    document.body.removeChild(aEl);
+    URL.revokeObjectURL(url);
+}
+
+// 初始化測距表格
+distBuildRows(DIST_DEFAULT_SEGMENTS);
 
 </script>
 
